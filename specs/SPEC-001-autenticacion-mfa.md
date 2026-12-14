@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Estado | EN REVISIÓN |
+| Estado | APROBADA |
 | Autor | Alex García |
 | Revisores | Arquitectura · Seguridad |
 | Contrato | `api/openapi.yaml` → tag `Authentication` |
@@ -122,7 +122,8 @@ Ver `docs/threat-model/SPEC-001-stride.md`. Controles obligatorios:
 | EC-12 | Cuerpo JSON con campos desconocidos | Se ignoran; no hay mass assignment |
 
 ## 12. Riesgos y dependencias
-- Dependencia de librería TOTP o implementación propia → decidir en revisión (pregunta P-01).
+- TOTP con implementación propia sobre `javax.crypto` (decisión P-01): riesgo de error criptográfico → mitigado con los vectores de prueba del RFC 6238 y comparación en tiempo constante.
+- Bucket4j como nueva dependencia (decisión P-02): debe justificarse en el PR y pasar OWASP Dependency-Check.
 - Desincronización de reloj del servidor → usar NTP; `Clock` inyectable para tests.
 - Argon2 consume CPU: riesgo de DoS en login → mitigado con rate limiting.
 
@@ -145,7 +146,11 @@ Ver `docs/threat-model/SPEC-001-stride.md`. Controles obligatorios:
 - **AC-001-16** Given access token sin `otp` en `amr` o expirado, When llamo a un endpoint protegido, Then recibo 401.
 
 ## 14. Preguntas abiertas
-- **P-01** ¿Librería TOTP (p. ej. `dev.samstevens.totp`) o implementación propia sobre `javax.crypto` (≈60 líneas, sin dependencia)?
-  Propuesta: propia, con tests de los vectores del RFC 6238.
-- **P-02** ¿El rate limiting se implementa en la app (Bucket4j) o se delega al Gateway en la fase 6? Propuesta: en la app ahora, mover al Gateway después.
-- **P-03** ¿Códigos de recuperación de un solo uso al hacer enrolment? Propuesta: fuera de alcance, SPEC futura.
+Ninguna pendiente. Decisiones tomadas en la revisión del 2026-12-14:
+
+- **P-01** ¿Librería TOTP (p. ej. `dev.samstevens.totp`) o implementación propia sobre `javax.crypto`?
+  **Resuelta:** implementación propia (HMAC-SHA1, 6 dígitos, paso de 30 s), con tests de los vectores del RFC 6238. Evita una dependencia más.
+- **P-02** ¿El rate limiting se implementa en la app (Bucket4j) o se delega al Gateway en la fase 6?
+  **Resuelta:** en la app con Bucket4j ahora; se moverá al Gateway en la fase 6.
+- **P-03** ¿Códigos de recuperación de un solo uso al hacer enrolment?
+  **Resuelta:** fuera de alcance de SPEC-001; se tratará en una spec futura (añadir al backlog).
