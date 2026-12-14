@@ -37,10 +37,7 @@ final class ArchitectureRules {
             .allowEmptyShould(true)
             .because("CLAUDE.md §3: api does not access infrastructure");
 
-    /**
-     * Hexagonal architecture: use cases depend on ports, never on adapters.
-     * Not listed explicitly in CLAUDE.md §3; proposed in this PR (see docs/ai-workflow.md).
-     */
+    /** CLAUDE.md §3: application depends on ports, never on adapters (infrastructure or api). */
     static final ArchRule APPLICATION_DOES_NOT_DEPEND_ON_ADAPTERS = noClasses()
             .that().resideInAPackage("..application..")
             .should().dependOnClassesThat().resideInAnyPackage("..infrastructure..", "..api..")

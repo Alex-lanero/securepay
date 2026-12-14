@@ -34,9 +34,9 @@ Es la evidencia de "delegar bajo control y criterio propio".
   - `StartupLogTest`: falla si aparece una contraseña generada en el log de arranque.
   - `ArchitectureRulesSelfTest`: cada regla ArchUnit se ejecuta contra una clase que la incumple a propósito. Las reglas
     usan `allowEmptyShould(true)` (aún no hay módulos), y sin este test una errata en un patrón de paquete pasaría en verde sin comprobar nada.
-- **Decisión pendiente de revisión:** se añade la regla "`application` no depende de `infrastructure` ni de `api`",
-  propia de la arquitectura hexagonal pero no escrita en `CLAUDE.md` §3. Si se acepta, actualizar `CLAUDE.md`.
-- **Revisado y decidido por mí:** Decidí P-01..P-03 eligiendo entre alternativas para evitar dependencias y acotar el alcance. Aprobé la spec mediante PR #1.
+- **Decisión:** se añade la regla "`application` no depende de `infrastructure` ni de `api`",
+  propia de la arquitectura hexagonal y que no estaba escrita en `CLAUDE.md` §3. Aceptada e incorporada a `CLAUDE.md` §3.
+- **Revisado y decidido por mí:** Revisé la configuración de seguridad: acepto desactivar CSRF porque la API es stateless y usa bearer tokens, no cookies. Acepto la regla extra de ArchUnit y la añado al CLAUDE.md
 - **Lección para mejorar la spec o el CLAUDE.md:** "nunca registrar secretos" no basta como regla escrita: hay que
   verificarlo con un test desde el primer día, porque los valores por defecto del framework también escriben en el log.
 
