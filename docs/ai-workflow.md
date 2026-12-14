@@ -61,7 +61,7 @@ Es la evidencia de "delegar bajo control y criterio propio".
   - `toString()` de `TotpSecret` y `TotpCode` y los mensajes de error no muestran el valor (CLAUDE.md §4).
   - AC-001-08 queda cubierto aquí a nivel de dominio; su test de extremo a extremo (HTTP, con otro challenge) llega en el paso 4.
 - **Correcciones:** un comentario de test decía que el instante fijado estaba "en mitad del periodo" y no era cierto (1 s tras su inicio).
-- **Revisado y decidido por mí:** _(completar tras revisar el PR)_
+- **Revisado y decidido por mí:** Revisé el verificador: acepto comparar siempre los 3 periodos en tiempo constante para no filtrar información por tiempos de respuesta, y que el rechazo no indique el motivo (401 genérico). Acepto limitar el código a dígitos ASCII. Comprobé que los tests usan los vectores oficiales de los RFC.
 - **Lección:** que todo salga en verde a la primera no prueba nada; la mutación manual sí demuestra que los tests detectan errores reales.
 
 <!--
