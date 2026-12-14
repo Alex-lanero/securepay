@@ -1,0 +1,7 @@
+# Local run without Docker (ADR-0003): in-memory H2 in PostgreSQL mode.
+# Usage: mvn spring-boot:run -Dspring-boot.run.profiles=local
+spring:
+  datasource:
+    url: jdbc:h2:mem:securepay;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""

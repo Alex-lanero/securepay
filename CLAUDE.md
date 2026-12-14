@@ -34,7 +34,8 @@ com.securepay.<modulo>/
   api/             # controladores REST, DTOs, mapeo de errores
 ```
 
-- Reglas verificadas con ArchUnit: `domain` no depende de ninguna otra capa; `api` no accede a `infrastructure`.
+- Reglas verificadas con ArchUnit: `domain` no depende de ninguna otra capa; `api` no accede a `infrastructure`;
+  `application` no depende de `infrastructure` ni de `api` (los casos de uso dependen de puertos, no de adaptadores).
 
 ## 4. Reglas de seguridad (no negociables)
 
