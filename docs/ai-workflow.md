@@ -13,9 +13,9 @@ Es la evidencia de "delegar bajo control y criterio propio".
 
 ### 2026-12-14 — Fase 1: especificación
 - **Delegado:** primer borrador de `CLAUDE.md`, plantilla de spec, SPEC-001, contrato OpenAPI, ADRs y STRIDE.
-- **Revisado y decidido por mí:** _(completar: qué cambiaste del borrador y por qué)_
-- **Preguntas abiertas resueltas:** _(P-01, P-02, P-03)_
-- **Lección:** _(completar)_
+- **Revisado y decidido por mí:** Decidí P-01..P-03 eligiendo entre alternativas (motivo: evitar dependencias y acotar el alcance). Aprobé la spec mediante PR #1.
+- **Preguntas abiertas resueltas:** P-01: TOTP propio (sin dependencia), validado con vectores RFC 6238 · P-02: rate limiting en la app con Bucket4j, al Gateway en fase 6 · P-03: códigos de recuperación fuera de alcance → HU-08.
+- **Lección:** Una spec no está lista mientras tenga preguntas abiertas: el agente no debe suponer, así que cada duda se resuelve antes de aprobar.
 
 ### 2026-12-14 — SPEC-001 / paso 1: esqueleto del proyecto
 - **Prompt / instrucción dada al agente:** crear el esqueleto Maven (Spring Boot 4.2, Java 21) con estructura hexagonal,
@@ -36,7 +36,7 @@ Es la evidencia de "delegar bajo control y criterio propio".
     usan `allowEmptyShould(true)` (aún no hay módulos), y sin este test una errata en un patrón de paquete pasaría en verde sin comprobar nada.
 - **Decisión pendiente de revisión:** se añade la regla "`application` no depende de `infrastructure` ni de `api`",
   propia de la arquitectura hexagonal pero no escrita en `CLAUDE.md` §3. Si se acepta, actualizar `CLAUDE.md`.
-- **Revisado y decidido por mí:** _(completar tras revisar el PR)_
+- **Revisado y decidido por mí:** Decidí P-01..P-03 eligiendo entre alternativas para evitar dependencias y acotar el alcance. Aprobé la spec mediante PR #1.
 - **Lección para mejorar la spec o el CLAUDE.md:** "nunca registrar secretos" no basta como regla escrita: hay que
   verificarlo con un test desde el primer día, porque los valores por defecto del framework también escriben en el log.
 
