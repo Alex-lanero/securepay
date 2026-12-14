@@ -40,6 +40,30 @@ Es la evidencia de "delegar bajo control y criterio propio".
 - **Lección para mejorar la spec o el CLAUDE.md:** "nunca registrar secretos" no basta como regla escrita: hay que
   verificarlo con un test desde el primer día, porque los valores por defecto del framework también escriben en el log.
 
+### 2026-12-14 — SPEC-001 / paso 2: TOTP en el dominio
+- **Prompt / instrucción dada al agente:** implementar TOTP propio (decisión P-01) en `auth.domain`, sin Spring, según RN-04
+  (SHA-1, 6 dígitos, 30 s, deriva ±1) y RN-05 (anti-replay), con tests primero y vectores oficiales de los RFC.
+- **Resultado:** `TotpSecret`, `TotpCode`, `TotpGenerator`, `TotpVerifier`. 52 tests nuevos (64 en total), cobertura del dominio 97 %.
+  La entidad `TotpFactor`, el cifrado AES-GCM y la persistencia quedan para el paso 3 (enrolment).
+- **Cómo se verificó que los tests sirven (mutación manual):** se introdujeron a propósito 4 errores y se comprobó que los tests fallan:
+
+  | Error introducido | Tests que fallan |
+  |---|---|
+  | Ventana de deriva ±2 en vez de ±1 | 2 (EC-03 y +2 periodos) |
+  | Anti-replay con `<` en vez de `<=` | 1 (AC-001-08 / EC-04) |
+  | Truncado dinámico sin la máscara `0x7f` | 4 (vectores RFC) |
+  | Offset del truncado mal calculado | 10 (vectores RFC) |
+
+- **Decisiones de diseño a revisar:**
+  - `TotpCode` acepta solo dígitos ASCII: `Character.isDigit` aceptaría dígitos árabes o de ancho completo, que ninguna app genera.
+  - `TotpVerifier` compara los 3 periodos de la ventana siempre, en tiempo constante, antes de decidir.
+  - `Rejected` no lleva motivo, a propósito: quien lo use debe responder con el mismo 401 genérico.
+  - `toString()` de `TotpSecret` y `TotpCode` y los mensajes de error no muestran el valor (CLAUDE.md §4).
+  - AC-001-08 queda cubierto aquí a nivel de dominio; su test de extremo a extremo (HTTP, con otro challenge) llega en el paso 4.
+- **Correcciones:** un comentario de test decía que el instante fijado estaba "en mitad del periodo" y no era cierto (1 s tras su inicio).
+- **Revisado y decidido por mí:** _(completar tras revisar el PR)_
+- **Lección:** que todo salga en verde a la primera no prueba nada; la mutación manual sí demuestra que los tests detectan errores reales.
+
 <!--
 Plantilla de entrada:
 ### AAAA-MM-DD — SPEC-XXX / tarea
