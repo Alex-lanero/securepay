@@ -17,6 +17,29 @@ Es la evidencia de "delegar bajo control y criterio propio".
 - **Preguntas abiertas resueltas:** _(P-01, P-02, P-03)_
 - **Lección:** _(completar)_
 
+### 2026-12-14 — SPEC-001 / paso 1: esqueleto del proyecto
+- **Prompt / instrucción dada al agente:** crear el esqueleto Maven (Spring Boot 4.2, Java 21) con estructura hexagonal,
+  reglas ArchUnit de `CLAUDE.md` §3, umbral JaCoCo del 80 % en `domain`/`application` y seguridad denegada por defecto.
+- **Resultado:** `pom.xml`, configuración por entorno (sin secretos), perfil `local` con H2 (no hay Docker, ADR-0003),
+  `SecurityFilterChain` `denyAll` con 401 genérico RFC 9457 del contrato, 12 tests en verde.
+- **Correcciones (qué estaba mal y por qué):**
+  - Con la configuración inicial, Spring Boot **escribía en el log una contraseña generada** al arrancar
+    (`UserDetailsServiceAutoConfiguration`). Los tests pasaban igual: ningún test miraba los logs. Incumple `CLAUDE.md` §4.
+    Se excluye esa autoconfiguración.
+  - El primer test que escribió el agente para detectarlo fallaba **por un motivo equivocado** (buscaba el texto
+    "Started SecurePayApplication", que en Surefire sale como "Started ForkedBooter"). Un rojo por la razón equivocada
+    no demuestra nada: se corrigió la aserción y se comprobó que, sin la exclusión, falla justo por la contraseña.
+  - Un fixture de ArchUnit usaba `@Component` dentro de `com.securepay`: Spring lo habría registrado como bean en los tests.
+- **Tests que lo detectaron / que añadí:**
+  - `StartupLogTest`: falla si aparece una contraseña generada en el log de arranque.
+  - `ArchitectureRulesSelfTest`: cada regla ArchUnit se ejecuta contra una clase que la incumple a propósito. Las reglas
+    usan `allowEmptyShould(true)` (aún no hay módulos), y sin este test una errata en un patrón de paquete pasaría en verde sin comprobar nada.
+- **Decisión pendiente de revisión:** se añade la regla "`application` no depende de `infrastructure` ni de `api`",
+  propia de la arquitectura hexagonal pero no escrita en `CLAUDE.md` §3. Si se acepta, actualizar `CLAUDE.md`.
+- **Revisado y decidido por mí:** _(completar tras revisar el PR)_
+- **Lección para mejorar la spec o el CLAUDE.md:** "nunca registrar secretos" no basta como regla escrita: hay que
+  verificarlo con un test desde el primer día, porque los valores por defecto del framework también escriben en el log.
+
 <!--
 Plantilla de entrada:
 ### AAAA-MM-DD — SPEC-XXX / tarea
