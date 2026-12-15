@@ -32,7 +32,15 @@ mvn verify                                          # build, tests, ArchUnit y c
 mvn spring-boot:run -Dspring-boot.run.profiles=local   # arranque con H2 en memoria (sin Docker)
 ```
 
-Fuera del perfil `local`, la base de datos se configura solo por variables de entorno: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`.
+Fuera del perfil `local`, todo se configura por variables de entorno y la aplicación **no arranca** si falta alguna:
+
+| Variable | Contenido |
+|---|---|
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Conexión a PostgreSQL |
+| `TOTP_ENCRYPTION_KEY` | 32 bytes aleatorios en Base64 (AES-256-GCM para los secretos TOTP) |
+| `JWT_SIGNING_JWK` | Clave privada EC P-256 en formato JWK (firma ES256 de los access tokens) |
+
+En el perfil `local` se generan claves efímeras en memoria si no se definen (los datos también están en memoria).
 
 ## Hoja de ruta
 - [x] **Fase 1** — Especificación: SPEC-001, contrato, ADRs, STRIDE

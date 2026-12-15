@@ -5,3 +5,8 @@ spring:
     url: jdbc:h2:mem:securepay;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
     username: sa
     password: ""
+
+# Random in-memory keys if TOTP_ENCRYPTION_KEY / JWT_SIGNING_JWK are not set. Data is in memory too.
+securepay:
+  keys:
+    allow-ephemeral: true

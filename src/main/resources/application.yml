@@ -15,9 +15,18 @@ spring:
       ddl-auto: validate   # ADR-0003: schema is owned by Flyway
   flyway:
     enabled: true
-  mvc:
-    problemdetails:
-      enabled: true
+  # spring.mvc.problemdetails is left off on purpose: its handler competes with shared.api.ProblemHandler,
+  # which already produces RFC 9457 bodies matching the contract.
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true   # EC-12 / P-04: additionalProperties: false
+
+securepay:
+  keys:
+    # Required outside local/test. Empty defaults are not keys: the application refuses to start without them.
+    totp-encryption: ${TOTP_ENCRYPTION_KEY:}
+    jwt-signing-jwk: ${JWT_SIGNING_JWK:}
+    allow-ephemeral: false
 
 server:
   error:
