@@ -56,13 +56,17 @@ de ellos no permita acceder a la cuenta.
   En el enrolment, `startMfaEnrollment` genera el secreto **una sola vez por challenge** sin consumirlo
   (una segunda llamada con el mismo challenge devuelve 401); ver P-05.
 - **RN-07** Tras verificar el TOTP se emite: access token JWT (validez **5 minutos**) y refresh token opaco (validez **30 minutos** absolutos,
-  rotatorio).
+  rotatorio). "Absolutos": cada token rotado **hereda la caducidad** del primero de su familia; la sesión dura como máximo
+  30 minutos desde el login, se rote o no (P-09).
 - **RN-08** **5 fallos consecutivos** (contraseña o TOTP, contador común) bloquean la cuenta **15 minutos**. Un login completo correcto pone el contador a 0.
   Durante el bloqueo, la respuesta es la misma que para credenciales inválidas (no se revela el bloqueo al atacante); el cliente es
   notificado por otro canal (fuera de alcance: solo se emite evento).
+  El bloqueo afecta a **todo** el flujo: `login`, `verifyMfa` y `confirmMfaEnrollment`, aunque el challenge siga vigente (P-07).
+  Los intentos durante el bloqueo no cuentan como fallos ni alargan el bloqueo (P-10).
 - **RN-09** Cada uso de refresh token lo invalida y emite uno nuevo de la misma *familia*. Si se presenta un refresh token ya usado,
   se **revoca toda la familia** (detección de robo) y se registra evento de seguridad.
 - **RN-10** Logout revoca la familia del refresh token presentado. El access token expira por sí solo (máx. 5 min).
+  El refresh token presentado debe pertenecer al mismo cliente que el access token; si no, 401 (P-10).
 
 ## 6. Modelo de dominio
 - `Customer` (id UUID, email, passwordHash, status, failedAttempts, lockedUntil, createdAt)
@@ -94,7 +98,9 @@ Ver `docs/threat-model/SPEC-001-stride.md`. Controles obligatorios:
 - El secreto TOTP solo se devuelve **una vez**, en `startMfaEnrollment`.
 - Challenge y refresh tokens: 256 bits aleatorios, Base64URL; en BD solo su SHA-256.
 - JWT firmado con ES256; claims mínimos (`sub`, `iat`, `exp`, `jti`, `amr: ["pwd","otp"]`). Sin datos personales en el token.
-- Rate limiting por IP en `login` y `verifyMfa`: 20 peticiones/minuto (respuesta 429).
+- Rate limiting por IP en `login`, `verifyMfa`, `confirmMfaEnrollment` y `registerCustomer`: 20 peticiones/minuto
+  por IP y endpoint (respuesta 429 con `Retry-After`). Ampliado en P-08: `confirmMfaEnrollment` también prueba códigos TOTP
+  y `registerCustomer` también ejecuta Argon2 (DoS en el STRIDE).
 
 ## 9. Requisitos no funcionales
 - p95 < 300 ms en `verifyMfa` y `refreshSession`; `login` está acotado por Argon2 (objetivo p95 < 800 ms).
@@ -171,3 +177,19 @@ Detectadas durante la implementación y resueltas el 2026-12-15 (la spec sigue `
   **Resuelta:** fichero local, sin dependencia de red, derivado de SecLists (licencia MIT). Se eligió primero la lista
   de 10.000, pero al medirla solo 10 entradas tenían 12 o más caracteres: con el mínimo de RN-02 no protegía de nada.
   Se usa la de 1 millón (`xato-net`) filtrada a 12–128 caracteres: unas 46.000 entradas.
+
+Detectadas al planificar el cierre de SPEC-001 y resueltas el 2026-12-15 (cambios en RN-07, RN-08, RN-10, §8 y contrato 0.2.0):
+
+- **P-07** RN-08 no decía si un challenge ya emitido sigue sirviendo cuando la cuenta se bloquea.
+  **Resuelta:** no. El bloqueo rechaza también `verifyMfa` y `confirmMfaEnrollment`; si no, se podrían seguir probando
+  códigos con el challenge en curso.
+- **P-08** El rate limiting solo cubría `login` y `verifyMfa`, pero `confirmMfaEnrollment` también prueba códigos TOTP
+  y `registerCustomer` también ejecuta Argon2.
+  **Resuelta:** se aplica a los cuatro. El contrato añade la respuesta 429 a `registerCustomer` y `confirmMfaEnrollment`.
+- **P-09** "30 minutos absolutos, rotatorio" no aclaraba si cada rotación da otros 30 minutos.
+  **Resuelta:** no; el token rotado hereda la caducidad de la familia (la sesión no se alarga indefinidamente).
+- **P-10** Decisiones por defecto del agente, **pendientes de confirmar en la revisión de la PR**:
+  - Los intentos durante el bloqueo no cuentan ni lo alargan (si no, un atacante mantendría bloqueada una cuenta ajena
+    para siempre; el STRIDE acepta el bloqueo abusivo solo porque es temporal).
+  - En logout, el refresh token debe ser del mismo cliente que el access token.
+  - El límite de 20 peticiones/minuto es por IP **y endpoint**.
