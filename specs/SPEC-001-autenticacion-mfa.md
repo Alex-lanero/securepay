@@ -45,7 +45,8 @@ de ellos no permita acceder a la cuenta.
 ## 5. Reglas de negocio
 - **RN-01** Email único, normalizado a minúsculas y sin espacios. Formato validado.
 - **RN-02** Contraseña: 12–128 caracteres; no puede contener el email; se comprueba contra una lista de contraseñas comunes
-  (fichero local con las 10.000 más comunes de SecLists, comparación tras NFKC y en minúsculas; ver P-06).
+  (fichero local derivado de la lista de 1 millón de SecLists, filtrado a 12–128 caracteres; comparación tras NFKC
+  y en minúsculas; ver P-06).
 - **RN-03** Tras registrarse, el cliente está en estado `PENDING_MFA` y **no puede** obtener access token hasta confirmar el TOTP.
 - **RN-04** TOTP: SHA-1, 6 dígitos, periodo 30 s (compatibilidad con Google Authenticator / Microsoft Authenticator).
   Se acepta una deriva de reloj de **±1 periodo**.
@@ -167,4 +168,6 @@ Detectadas durante la implementación y resueltas el 2026-12-15 (la spec sigue `
   **Resuelta:** `startMfaEnrollment` no lo consume, pero solo genera secreto una vez por challenge; `confirmMfaEnrollment`
   lo consume. No cambia el contrato; se aclara RN-06.
 - **P-06** RN-02 no indicaba qué lista de contraseñas comunes usar.
-  **Resuelta:** fichero local con las 10.000 más comunes de SecLists (licencia MIT), sin dependencia de red.
+  **Resuelta:** fichero local, sin dependencia de red, derivado de SecLists (licencia MIT). Se eligió primero la lista
+  de 10.000, pero al medirla solo 10 entradas tenían 12 o más caracteres: con el mínimo de RN-02 no protegía de nada.
+  Se usa la de 1 millón (`xato-net`) filtrada a 12–128 caracteres: unas 46.000 entradas.
