@@ -14,12 +14,17 @@ public record AuditEvent(Type type, Outcome outcome, CustomerId customerId, Requ
         LOGIN_PASSWORD_OK,
         LOGIN_PASSWORD_FAILED,
         MFA_VERIFIED,
-        MFA_FAILED
+        MFA_FAILED,
+        ACCOUNT_LOCKED,
+        REFRESH_TOKEN_REUSE_DETECTED,
+        LOGOUT
     }
 
+    /** {@code REJECTED_LOCKED}: refused because the account is locked (RN-08); the caller still sees a generic 401. */
     public enum Outcome {
         SUCCESS,
-        FAILURE
+        FAILURE,
+        REJECTED_LOCKED
     }
 
     public AuditEvent {

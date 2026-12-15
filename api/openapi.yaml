@@ -1,7 +1,8 @@
 openapi: 3.1.0
 info:
   title: SecurePay API
-  version: 0.1.0
+  version: 0.2.1   # 0.2.0: 429 added to registerCustomer and confirmMfaEnrollment (SPEC-001 P-08)
+                   # 0.2.1: 400 added to startMfaEnrollment, refreshSession and logout (SPEC-001 P-11)
   description: |
     Digital banking API with Strong Customer Authentication (PSD2).
     Contract-first: this file is approved BEFORE implementation and is the source of truth.
@@ -31,6 +32,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RegisterResponse' }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/v1/auth/login:
     post:
@@ -68,6 +70,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MfaEnrollmentResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/InvalidCredentials' }
 
   /api/v1/auth/mfa/enrollment/confirm:
@@ -88,6 +91,7 @@ paths:
               schema: { $ref: '#/components/schemas/TokenResponse' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/InvalidCredentials' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/v1/auth/mfa/verify:
     post:
@@ -125,6 +129,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TokenResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/InvalidCredentials' }
 
   /api/v1/auth/logout:
@@ -141,6 +146,7 @@ paths:
             schema: { $ref: '#/components/schemas/RefreshRequest' }
       responses:
         '204': { description: Session closed. }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/InvalidCredentials' }
 
 components:
@@ -283,10 +289,15 @@ components:
             title: Authentication failed
             status: 401
     TooManyRequests:
-      description: Rate limit exceeded.
+      description: Rate limit exceeded (20 requests per minute per IP and endpoint).
       headers:
         Retry-After:
+          description: Seconds until a new request is accepted.
           schema: { type: integer }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://securepay.dev/problems/too-many-requests
+            title: Too many requests
+            status: 429

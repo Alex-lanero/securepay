@@ -47,7 +47,8 @@ import tools.jackson.databind.json.JsonMapper;
  * SPEC-001 end to end over HTTP: registration, login, enrollment, MFA verification and session tokens.
  * Each test uses its own email, so tests do not depend on each other or on their order.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "securepay.rate-limit.requests-per-minute=100000") // the 20/min limit has its own test
 @ActiveProfiles("test")
 @Import(AuthFlowIntegrationTest.TestClockConfig.class)
 @ExtendWith(OutputCaptureExtension.class)

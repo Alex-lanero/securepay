@@ -42,9 +42,19 @@ Fuera del perfil `local`, todo se configura por variables de entorno y la aplica
 
 En el perfil `local` se generan claves efímeras en memoria si no se definen (los datos también están en memoria).
 
+Opcional: `SECUREPAY_RATE_LIMIT_REQUESTS_PER_MINUTE` (20 por defecto; por IP y endpoint en registro, login y códigos TOTP).
+
+## Qué hay implementado
+
+**SPEC-001 — Autenticación con MFA** (completa): registro, login con contraseña + TOTP, enrolment del segundo factor,
+access token JWT ES256 de 5 minutos, refresh token rotatorio con detección de reutilización, logout, bloqueo tras
+5 fallos, rate limiting, auditoría persistente (tabla `audit_events`, solo inserción) y métricas Micrometer
+(`auth.login`, `auth.mfa.verify`, `auth.lockouts`, `auth.refresh.reuse`; de momento solo `health` está expuesto por HTTP).
+Un test de contrato valida cada respuesta real contra `api/openapi.yaml`.
+
 ## Hoja de ruta
 - [x] **Fase 1** — Especificación: SPEC-001, contrato, ADRs, STRIDE
-- [ ] **Fase 2** — Núcleo: autenticación JWT y TOTP, cuentas (JPA, Flyway)
+- [ ] **Fase 2** — Núcleo: autenticación JWT y TOTP ✅ (SPEC-001), cuentas (JPA, Flyway)
 - [ ] **Fase 3** — Transferencias con firma SCA, límites, idempotencia y auditoría
 - [ ] **Fase 4** — SSDLC: CI con OWASP Dependency-Check, análisis estático y ArchUnit
 - [ ] **Fase 5** — Observabilidad y agente de IA que analiza logs y métricas

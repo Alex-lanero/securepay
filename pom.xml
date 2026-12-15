@@ -22,6 +22,8 @@
         <archunit.version>1.5.1</archunit.version>
         <jacoco.version>0.8.16</jacoco.version>
         <bouncycastle.version>1.87</bouncycastle.version>
+        <bucket4j.version>8.23.0</bucket4j.version>
+        <swagger-request-validator.version>3.0.0</swagger-request-validator.version>
         <!-- Definition of Done (CLAUDE.md §5): line coverage >= 80 % in domain and application -->
         <coverage.minimum>0.80</coverage.minimum>
     </properties>
@@ -36,10 +38,22 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
-        <!-- ADR-0004: ES256 JWT signing (Nimbus JOSE, through Spring Security) -->
+        <!-- ADR-0004: ES256 JWT signing and validation of bearer tokens on protected endpoints (AC-001-16).
+             Replaces the direct spring-security-oauth2-jose dependency, which it includes. -->
         <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-oauth2-jose</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+        </dependency>
+        <!-- SPEC-001 §8 / P-02: in-app rate limiting -->
+        <dependency>
+            <groupId>com.bucket4j</groupId>
+            <artifactId>bucket4j_jdk17-core</artifactId>
+            <version>${bucket4j.version}</version>
+        </dependency>
+        <!-- SPEC-001 §10: Micrometer metrics and per-endpoint latency histograms -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
         <!-- ADR-0005: Spring Security's Argon2PasswordEncoder needs BouncyCastle; not managed by Spring Boot -->
         <dependency>
@@ -79,6 +93,13 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- CLAUDE.md §5: contract test, responses validated against api/openapi.yaml. Test scope only. -->
+        <dependency>
+            <groupId>com.atlassian.oai</groupId>
+            <artifactId>swagger-request-validator-core</artifactId>
+            <version>${swagger-request-validator.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

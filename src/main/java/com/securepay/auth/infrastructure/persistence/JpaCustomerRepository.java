@@ -28,6 +28,16 @@ class JpaCustomerRepository implements CustomerRepository {
         return jpa.findById(id.value()).map(JpaCustomerRepository::toDomain);
     }
 
+    @Override
+    public Optional<Customer> findByEmailForUpdate(Email email) {
+        return jpa.lockByEmail(email.value()).map(JpaCustomerRepository::toDomain);
+    }
+
+    @Override
+    public Optional<Customer> findByIdForUpdate(CustomerId id) {
+        return jpa.lockById(id.value()).map(JpaCustomerRepository::toDomain);
+    }
+
     /**
      * Must run outside a caller transaction: {@code saveAndFlush} commits its own, so a duplicate email surfaces here
      * as {@link DataIntegrityViolationException} instead of rolling back the caller at commit time.

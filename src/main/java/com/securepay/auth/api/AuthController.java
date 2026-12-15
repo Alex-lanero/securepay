@@ -5,6 +5,7 @@ import com.securepay.auth.api.AuthDtos.LoginRequest;
 import com.securepay.auth.api.AuthDtos.MfaChallengeResponse;
 import com.securepay.auth.api.AuthDtos.MfaEnrollmentResponse;
 import com.securepay.auth.api.AuthDtos.MfaVerifyRequest;
+import com.securepay.auth.api.AuthDtos.RefreshRequest;
 import com.securepay.auth.api.AuthDtos.RegisterRequest;
 import com.securepay.auth.api.AuthDtos.RegisterResponse;
 import com.securepay.auth.api.AuthDtos.TokenResponse;
@@ -15,11 +16,16 @@ import com.securepay.auth.application.MfaService.EnrollmentStarted;
 import com.securepay.auth.application.RegistrationService;
 import com.securepay.auth.application.RequestContext;
 import com.securepay.auth.application.SessionIssuer.SessionTokens;
+import com.securepay.auth.application.SessionService;
+import com.securepay.auth.domain.CustomerId;
 import com.securepay.shared.api.CorrelationIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -37,11 +43,13 @@ class AuthController {
     private final RegistrationService registration;
     private final LoginService login;
     private final MfaService mfa;
+    private final SessionService sessions;
 
-    AuthController(RegistrationService registration, LoginService login, MfaService mfa) {
+    AuthController(RegistrationService registration, LoginService login, MfaService mfa, SessionService sessions) {
         this.registration = registration;
         this.login = login;
         this.mfa = mfa;
+        this.sessions = sessions;
     }
 
     @PostMapping("/register")
@@ -58,8 +66,8 @@ class AuthController {
     }
 
     @PostMapping("/mfa/enrollment")
-    MfaEnrollmentResponse startMfaEnrollment(@Valid @RequestBody ChallengeRequest body) {
-        EnrollmentStarted started = mfa.startEnrollment(body.challengeToken());
+    MfaEnrollmentResponse startMfaEnrollment(@Valid @RequestBody ChallengeRequest body, HttpServletRequest request) {
+        EnrollmentStarted started = mfa.startEnrollment(body.challengeToken(), context(request));
         return new MfaEnrollmentResponse(started.secretBase32(), started.otpauthUri());
     }
 
@@ -71,6 +79,20 @@ class AuthController {
     @PostMapping("/mfa/verify")
     TokenResponse verifyMfa(@Valid @RequestBody MfaVerifyRequest body, HttpServletRequest request) {
         return tokens(mfa.verify(body.challengeToken(), body.code(), context(request)));
+    }
+
+    @PostMapping("/token/refresh")
+    TokenResponse refreshSession(@Valid @RequestBody RefreshRequest body, HttpServletRequest request) {
+        return tokens(sessions.refresh(body.refreshToken(), context(request)));
+    }
+
+    /** bearerAuth: the access token was already validated by Spring Security (ES256, exp, amr = pwd + otp). */
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void logout(@AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody RefreshRequest body,
+                HttpServletRequest request) {
+        CustomerId customer = new CustomerId(UUID.fromString(accessToken.getSubject()));
+        sessions.logout(customer, body.refreshToken(), context(request));
     }
 
     private static TokenResponse tokens(SessionTokens session) {
