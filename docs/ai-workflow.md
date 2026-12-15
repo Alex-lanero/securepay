@@ -181,7 +181,7 @@ Es la evidencia de "delegar bajo control y criterio propio".
   - Dependencias nuevas: `spring-boot-starter-security-oauth2-resource-server` (validación del bearer; sustituye a
     `spring-security-oauth2-jose`), `bucket4j_jdk17-core` 8.23.0 (P-02), `spring-boot-starter-actuator` (Micrometer; solo
     `health` expuesto) y `swagger-request-validator-core` 3.0.0, **solo en tests** (test de contrato).
-- **Revisado y decidido por mí:** _(pendiente)_
+- **Revisado y decidido por mí:** Decidí P-07 (el bloqueo corta todo el flujo), P-08 (rate limit en los cuatro endpoints) y P-09 (caducidad absoluta del refresh token). Confirmo las decisiones por defecto de P-10: los intentos durante el bloqueo no cuentan, el logout exige que el refresh token sea del mismo cliente y el límite es por IP y endpoint. También confirmo P-11: añadir el 400 al contrato en lugar de responder 401 a un cuerpo mal formado. Acepto el bloqueo pesimista frente al optimista tras ver que este permitía saltarse el lockout en paralelo. Acepto el rate limit en memoria hasta tener gateway (fase 6). Queda pendiente configurar lock_timeout y los permisos de solo inserción de audit_events en PostgreSQL.
 - **Lección:** la concurrencia cambia lo que significa un control. "5 intentos" era cierto en serie y falso en paralelo,
   y solo un test con hilos reales lo hizo visible. Y un test de contrato automático encontró en minutos un hueco que
   la revisión manual del contrato no había visto.
