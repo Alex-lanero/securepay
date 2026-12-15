@@ -44,13 +44,16 @@ de ellos no permita acceder a la cuenta.
 
 ## 5. Reglas de negocio
 - **RN-01** Email único, normalizado a minúsculas y sin espacios. Formato validado.
-- **RN-02** Contraseña: 12–128 caracteres; no puede contener el email; se comprueba contra una lista de contraseñas comunes.
+- **RN-02** Contraseña: 12–128 caracteres; no puede contener el email; se comprueba contra una lista de contraseñas comunes
+  (fichero local con las 10.000 más comunes de SecLists, comparación tras NFKC y en minúsculas; ver P-06).
 - **RN-03** Tras registrarse, el cliente está en estado `PENDING_MFA` y **no puede** obtener access token hasta confirmar el TOTP.
 - **RN-04** TOTP: SHA-1, 6 dígitos, periodo 30 s (compatibilidad con Google Authenticator / Microsoft Authenticator).
   Se acepta una deriva de reloj de **±1 periodo**.
 - **RN-05** Un código TOTP aceptado **no puede reutilizarse** (anti-replay): se guarda el último *time step* usado y se rechaza cualquiera ≤ a él.
 - **RN-06** El login correcto con contraseña devuelve un **challenge token** opaco de un solo uso, válido **5 minutos**, ligado al usuario.
-  No devuelve access token.
+  No devuelve access token. El challenge se **consume** al completar `verifyMfa` o `confirmMfaEnrollment`.
+  En el enrolment, `startMfaEnrollment` genera el secreto **una sola vez por challenge** sin consumirlo
+  (una segunda llamada con el mismo challenge devuelve 401); ver P-05.
 - **RN-07** Tras verificar el TOTP se emite: access token JWT (validez **5 minutos**) y refresh token opaco (validez **30 minutos** absolutos,
   rotatorio).
 - **RN-08** **5 fallos consecutivos** (contraseña o TOTP, contador común) bloquean la cuenta **15 minutos**. Un login completo correcto pone el contador a 0.
@@ -119,7 +122,7 @@ Ver `docs/threat-model/SPEC-001-stride.md`. Controles obligatorios:
 | EC-09 | Refresh token expirado | 401; no revoca familia |
 | EC-10 | Refresh token reutilizado | 401 y revocación de familia (RN-09) |
 | EC-11 | Contraseña de 129 caracteres o con caracteres Unicode | 400 si > 128; Unicode permitido (normalizado NFKC) |
-| EC-12 | Cuerpo JSON con campos desconocidos | Se ignoran; no hay mass assignment |
+| EC-12 | Cuerpo JSON con campos desconocidos | 400 `validation-error` (`additionalProperties: false` en el contrato); no hay mass assignment. Ver P-04 |
 
 ## 12. Riesgos y dependencias
 - TOTP con implementación propia sobre `javax.crypto` (decisión P-01): riesgo de error criptográfico → mitigado con los vectores de prueba del RFC 6238 y comparación en tiempo constante.
@@ -154,3 +157,14 @@ Ninguna pendiente. Decisiones tomadas en la revisión del 2026-12-14:
   **Resuelta:** en la app con Bucket4j ahora; se moverá al Gateway en la fase 6.
 - **P-03** ¿Códigos de recuperación de un solo uso al hacer enrolment?
   **Resuelta:** fuera de alcance de SPEC-001; se tratará en una spec futura (añadir al backlog).
+
+Detectadas durante la implementación y resueltas el 2026-12-15 (la spec sigue `APROBADA`; cambios en RN-02, RN-06 y EC-12):
+
+- **P-04** EC-12 decía que los campos desconocidos "se ignoran", pero el contrato y el STRIDE declaran `additionalProperties: false`.
+  **Resuelta:** se rechazan con 400 `validation-error`. Manda el contrato; se corrige EC-12.
+- **P-05** RN-06 dice que el challenge es de un solo uso, pero el contrato usa el mismo `challengeToken` en
+  `startMfaEnrollment` y en `confirmMfaEnrollment`.
+  **Resuelta:** `startMfaEnrollment` no lo consume, pero solo genera secreto una vez por challenge; `confirmMfaEnrollment`
+  lo consume. No cambia el contrato; se aclara RN-06.
+- **P-06** RN-02 no indicaba qué lista de contraseñas comunes usar.
+  **Resuelta:** fichero local con las 10.000 más comunes de SecLists (licencia MIT), sin dependencia de red.
