@@ -117,7 +117,7 @@ Es la evidencia de "delegar bajo control y criterio propio".
   refresh/logout (AC-001-12/13/14), endpoints protegidos (AC-001-16), rate limiting 429, auditoría persistente,
   métricas y test de contrato OpenAPI. **Sin el bloqueo y el rate limiting, esto no está listo para producción:**
   un atacante con la contraseña podría probar códigos TOTP sin límite durante los 5 minutos del challenge.
-- **Revisado y decidido por mí:** _(completar tras revisar el PR)_
+- **Revisado y decidido por mí:** Decidí P-04, P-05 y P-06 (en P-06 cambié de lista al ver los datos). Acepto ejecutar Argon2 en todos los caminos para igualar tiempos y cifrar el secreto TOTP con el id del cliente como dato asociado. Mantengo la comprobación redundante de cliente ACTIVE como defensa en profundidad. Asumo que no es apto para producción hasta implementar bloqueo y rate limiting.
 - **Lección:** el test en el límite exacto (5 min) encontró un bug que un test "a los 6 minutos" nunca habría visto.
   Y medir antes de decidir (la lista de 10k) evitó implementar un control que no protegía de nada.
 
