@@ -193,3 +193,7 @@ Detectadas al planificar el cierre de SPEC-001 y resueltas el 2026-12-15 (cambio
     para siempre; el STRIDE acepta el bloqueo abusivo solo porque es temporal).
   - En logout, el refresh token debe ser del mismo cliente que el access token.
   - El límite de 20 peticiones/minuto es por IP **y endpoint**.
+- **P-11** Detectada por el test de contrato: `startMfaEnrollment`, `refreshSession` y `logout` no declaraban 400,
+  pero un cuerpo mal formado (campo ausente, desconocido o demasiado largo) recibe 400 `validation-error` como en el resto
+  de operaciones. Responder 401 mezclaría errores de formato con errores de credenciales. Decisión por defecto del agente,
+  **pendiente de confirmar en la revisión de la PR**: se añade 400 a las tres operaciones (contrato 0.2.1).

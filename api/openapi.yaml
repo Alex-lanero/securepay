@@ -1,7 +1,8 @@
 openapi: 3.1.0
 info:
   title: SecurePay API
-  version: 0.2.0   # 0.2.0: 429 added to registerCustomer and confirmMfaEnrollment (SPEC-001 P-08)
+  version: 0.2.1   # 0.2.0: 429 added to registerCustomer and confirmMfaEnrollment (SPEC-001 P-08)
+                   # 0.2.1: 400 added to startMfaEnrollment, refreshSession and logout (SPEC-001 P-11)
   description: |
     Digital banking API with Strong Customer Authentication (PSD2).
     Contract-first: this file is approved BEFORE implementation and is the source of truth.
@@ -69,6 +70,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MfaEnrollmentResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/InvalidCredentials' }
 
   /api/v1/auth/mfa/enrollment/confirm:
@@ -127,6 +129,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TokenResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/InvalidCredentials' }
 
   /api/v1/auth/logout:
@@ -143,6 +146,7 @@ paths:
             schema: { $ref: '#/components/schemas/RefreshRequest' }
       responses:
         '204': { description: Session closed. }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/InvalidCredentials' }
 
 components:
