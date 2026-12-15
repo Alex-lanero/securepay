@@ -64,6 +64,63 @@ Es la evidencia de "delegar bajo control y criterio propio".
 - **Revisado y decidido por mí:** Revisé el verificador: acepto comparar siempre los 3 periodos en tiempo constante para no filtrar información por tiempos de respuesta, y que el rechazo no indique el motivo (401 genérico). Acepto limitar el código a dígitos ASCII. Comprobé que los tests usan los vectores oficiales de los RFC.
 - **Lección:** que todo salga en verde a la primera no prueba nada; la mutación manual sí demuestra que los tests detectan errores reales.
 
+### 2026-12-15 — SPEC-001 / paso 3: registro, login, enrolment, verificación MFA y tokens
+- **Prompt / instrucción dada al agente:** implementar en una sola PR registro, login con challenge, enrolment TOTP,
+  verificación MFA y emisión de tokens, siguiendo spec, contrato, ADR-0004/0005 y STRIDE.
+- **Antes de programar, el agente detectó y me preguntó (CLAUDE.md §2):**
+  - El plan original no funcionaba: el enrolment necesita el challenge del login y la confirmación emite tokens.
+    Decidí hacer un único paso grande.
+  - P-04: EC-12 ("se ignoran") contradecía el contrato (`additionalProperties: false`). Decidí rechazar con 400.
+  - P-05: el challenge es "de un solo uso", pero el contrato lo usa en dos endpoints. Decidí que se consume al confirmar.
+  - P-06: qué lista de contraseñas comunes. Elegí la de 10.000; **al medirla, solo 10 entradas tenían ≥ 12 caracteres**
+    (el mínimo de RN-02), así que no protegía de nada. Cambié a la de 1 millón filtrada: 46.146 entradas útiles.
+  - Las tres decisiones se escribieron en la spec **antes** del código (commits separados).
+- **Resultado:** 5 endpoints del contrato (`register`, `login`, `mfa/enrollment`, `mfa/enrollment/confirm`, `mfa/verify`),
+  Flyway V1, Argon2id, AES-256-GCM para secretos TOTP, JWT ES256, auditoría en log, correlation-id.
+  146 tests (82 nuevos). Cobertura: dominio 96 %, aplicación 98,5 %.
+  Criterios cubiertos: AC-001-01 a 08 y AC-001-15; AC-001-11 parcial (hash ficticio sin medir tiempos).
+- **Correcciones (qué estaba mal y por qué):**
+  - **Un challenge caducado se aceptaba.** El reloj de Windows tiene precisión de 100 ns y la BD guarda microsegundos
+    **redondeando**: `…159500 ns` se guardaba como `…160 µs` y el challenge vivía más de 5 minutos. Lo detectó el test
+    de EC-05 en el límite exacto. Ahora la caducidad se trunca hacia abajo a microsegundos (challenge y refresh token).
+  - EC-01 fallaba: `@Email` en el DTO rechazaba `"  Ana@Example.COM "` antes de normalizarlo. Se quita: el formato lo
+    valida el value object `Email` tras normalizar.
+  - Los 400 salían sin `type`: el manejador de errores de Spring Boot (`spring.mvc.problemdetails`) competía con el nuestro.
+  - Un test de EC-05 habría pasado por el motivo equivocado (anti-replay en vez de challenge consumido). Corregido antes de ejecutarlo.
+  - `NimbusJwtDecoder.withPublicKey` solo admite RSA; el test verifica el JWT con la clave pública EC y solo ES256.
+  - Spring Data no detecta repositorios declarados como interfaces anidadas: se separaron en ficheros.
+- **Mutación manual (8 errores introducidos a propósito):**
+
+  | Error introducido | Detectado |
+  |---|---|
+  | No comprobar caducidad/consumo del challenge | Sí (2 tests) |
+  | Permitir varios secretos por challenge (P-05) | Sí (1) |
+  | `verify` no consume el challenge | Sí (1) |
+  | Confirmar enrolment sin activar al cliente | Sí (7) |
+  | `verify` acepta clientes `PENDING_MFA` | **No** (ver abajo) |
+  | Login sin hash ficticio para emails desconocidos | Sí (2) |
+  | Aceptar campos JSON desconocidos | Sí (1) |
+  | No truncar la caducidad | Sí (1) |
+
+  La mutación que sobrevive es un control **redundante**: `verify` exige cliente `ACTIVE` y factor confirmado, y las dos
+  cosas cambian en la misma transacción, así que desde la API no se puede llegar a un estado que lo distinga.
+  Se mantiene como defensa en profundidad.
+- **Decisiones de diseño a revisar:**
+  - Registro: Argon2 se ejecuta también si el email ya existe; login: hash ficticio si no existe (tiempos iguales).
+  - Una carrera de registros con el mismo email la resuelve la restricción `UNIQUE` y sigue respondiendo 202.
+  - Concurrencia (SPEC-001 §9): bloqueo optimista con `@Version`; quien pierde recibe el mismo 401. Hay un test con dos hilos.
+  - El secreto TOTP se cifra con el id del cliente como dato asociado: copiado a otra fila, no se descifra.
+  - Claves solo por entorno (`TOTP_ENCRYPTION_KEY`, `JWT_SIGNING_JWK`); sin ellas la aplicación no arranca, salvo en `local`/`test`.
+  - IP = dirección TCP; `X-Forwarded-For` no es de confianza hasta que haya gateway (fase 6). User-agent saneado antes de auditar.
+  - Dependencias nuevas: `spring-security-oauth2-jose` (ES256, ADR-0004) y `bcprov-jdk18on` 1.87 (Argon2, ADR-0005).
+- **Pendiente para los siguientes pasos:** bloqueo tras 5 fallos (AC-001-09/10), medición de tiempos (AC-001-11),
+  refresh/logout (AC-001-12/13/14), endpoints protegidos (AC-001-16), rate limiting 429, auditoría persistente,
+  métricas y test de contrato OpenAPI. **Sin el bloqueo y el rate limiting, esto no está listo para producción:**
+  un atacante con la contraseña podría probar códigos TOTP sin límite durante los 5 minutos del challenge.
+- **Revisado y decidido por mí:** _(completar tras revisar el PR)_
+- **Lección:** el test en el límite exacto (5 min) encontró un bug que un test "a los 6 minutos" nunca habría visto.
+  Y medir antes de decidir (la lista de 10k) evitó implementar un control que no protegía de nada.
+
 <!--
 Plantilla de entrada:
 ### AAAA-MM-DD — SPEC-XXX / tarea
