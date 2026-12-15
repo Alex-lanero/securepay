@@ -74,6 +74,13 @@ final class AuthDtos {
         }
     }
 
+    record RefreshRequest(@NotBlank @Size(max = 64) String refreshToken) {
+        @Override
+        public String toString() {
+            return "RefreshRequest[***]";
+        }
+    }
+
     record TokenResponse(String accessToken, String tokenType, long expiresIn, String refreshToken) {
         @Override
         public String toString() {

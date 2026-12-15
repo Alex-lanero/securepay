@@ -49,28 +49,31 @@ public class MfaService {
     private final TotpFactorRepository factors;
     private final TotpVerifier verifier;
     private final SessionIssuer sessions;
+    private final Lockout lockout;
     private final AuditLog audit;
     private final SecureRandom random;
     private final Clock clock;
 
     public MfaService(MfaChallengeRepository challenges, CustomerRepository customers, TotpFactorRepository factors,
-                      TotpVerifier verifier, SessionIssuer sessions, AuditLog audit, SecureRandom random, Clock clock) {
+                      TotpVerifier verifier, SessionIssuer sessions, Lockout lockout, AuditLog audit,
+                      SecureRandom random, Clock clock) {
         this.challenges = challenges;
         this.customers = customers;
         this.factors = factors;
         this.verifier = verifier;
         this.sessions = sessions;
+        this.lockout = lockout;
         this.audit = audit;
         this.random = random;
         this.clock = clock;
     }
 
     /** P-05: issues the secret once per challenge and does not consume it; the secret is shown only here (SPEC-001 §8). */
-    @Transactional
-    public EnrollmentStarted startEnrollment(String rawChallengeToken) {
+    @Transactional(noRollbackFor = AuthenticationFailedException.class)
+    public EnrollmentStarted startEnrollment(String rawChallengeToken, RequestContext context) {
         Instant now = clock.instant();
         MfaChallenge challenge = usableChallenge(rawChallengeToken, now);
-        Customer customer = customerIn(challenge, CustomerStatus.PENDING_MFA);
+        Customer customer = customerIn(challenge, CustomerStatus.PENDING_MFA, context, now);
         if (challenge.enrollmentStarted()) {
             throw new AuthenticationFailedException();
         }
@@ -83,46 +86,47 @@ public class MfaService {
         return new EnrollmentStarted(base32, otpauthUri(customer, base32));
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = AuthenticationFailedException.class)
     public SessionTokens confirmEnrollment(String rawChallengeToken, String rawCode, RequestContext context) {
         Instant now = clock.instant();
         MfaChallenge challenge = usableChallenge(rawChallengeToken, now);
-        Customer customer = customerIn(challenge, CustomerStatus.PENDING_MFA);
+        Customer customer = customerIn(challenge, CustomerStatus.PENDING_MFA, context, now);
         TotpFactor factor = factors.findByCustomerId(customer.id())
                 .filter(f -> challenge.enrollmentStarted() && !f.confirmed())
                 .orElseThrow(AuthenticationFailedException::new);
 
         long step = acceptedStep(factor, rawCode, customer, context, now);
         factors.save(factor.accept(step));
-        customers.update(customer.activate());
+        customers.update(customer.activate().recordSuccessfulLogin());
         challenges.save(challenge.consume());
         audit.record(new AuditEvent(Type.MFA_ENROLLED, Outcome.SUCCESS, customer.id(), context, now));
         return sessions.open(customer.id(), now);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = AuthenticationFailedException.class)
     public SessionTokens verify(String rawChallengeToken, String rawCode, RequestContext context) {
         Instant now = clock.instant();
         MfaChallenge challenge = usableChallenge(rawChallengeToken, now);
-        Customer customer = customerIn(challenge, CustomerStatus.ACTIVE);
+        Customer customer = customerIn(challenge, CustomerStatus.ACTIVE, context, now);
         TotpFactor factor = factors.findByCustomerId(customer.id())
                 .filter(TotpFactor::confirmed)
                 .orElseThrow(AuthenticationFailedException::new);
 
         long step = acceptedStep(factor, rawCode, customer, context, now);
         factors.save(factor.accept(step));
+        customers.update(customer.recordSuccessfulLogin()); // RN-08: a complete login resets the counter
         challenges.save(challenge.consume());
         audit.record(new AuditEvent(Type.MFA_VERIFIED, Outcome.SUCCESS, customer.id(), context, now));
         return sessions.open(customer.id(), now);
     }
 
+    /** A wrong code counts as a failure in the shared RN-08 counter. */
     private long acceptedStep(TotpFactor factor, String rawCode, Customer customer, RequestContext context, Instant now) {
         VerificationResult result = verifier.verify(factor.secret(), TotpCode.of(rawCode), factor.lastUsed());
         if (result instanceof VerificationResult.Accepted accepted) {
             return accepted.timeStep();
         }
-        audit.record(new AuditEvent(Type.MFA_FAILED, Outcome.FAILURE, customer.id(), context, now));
-        throw new AuthenticationFailedException();
+        throw lockout.fail(customer, Type.MFA_FAILED, context, now);
     }
 
     private MfaChallenge usableChallenge(String rawChallengeToken, Instant now) {
@@ -131,10 +135,12 @@ public class MfaService {
                 .orElseThrow(AuthenticationFailedException::new);
     }
 
-    private Customer customerIn(MfaChallenge challenge, CustomerStatus expected) {
-        return customers.findById(challenge.customerId())
+    /** Locks the customer row (see CustomerRepository) and applies P-07: a locked account rejects the whole flow. */
+    private Customer customerIn(MfaChallenge challenge, CustomerStatus expected, RequestContext context, Instant now) {
+        Customer customer = customers.findByIdForUpdate(challenge.customerId())
                 .filter(c -> c.status() == expected)
                 .orElseThrow(AuthenticationFailedException::new);
+        return lockout.requireNotLocked(customer, Type.MFA_FAILED, context, now);
     }
 
     /** Key URI format: label uses the masked email, as in the contract example; SHA-1, 6 digits and 30 s per RN-04. */

@@ -27,6 +27,18 @@ securepay:
     totp-encryption: ${TOTP_ENCRYPTION_KEY:}
     jwt-signing-jwk: ${JWT_SIGNING_JWK:}
     allow-ephemeral: false
+  rate-limit:
+    requests-per-minute: 20   # SPEC-001 §8, per IP and endpoint
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health        # nothing else is exposed; /actuator is denied by SecurityConfig anyway
+  metrics:
+    distribution:
+      percentiles-histogram:
+        "[http.server.requests]": true   # SPEC-001 §10: latency histogram per endpoint
 
 server:
   error:

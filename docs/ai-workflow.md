@@ -121,6 +121,71 @@ Es la evidencia de "delegar bajo control y criterio propio".
 - **Lección:** el test en el límite exacto (5 min) encontró un bug que un test "a los 6 minutos" nunca habría visto.
   Y medir antes de decidir (la lista de 10k) evitó implementar un control que no protegía de nada.
 
+### 2026-12-15 — SPEC-001 / paso 4: bloqueo, sesiones, rate limiting, auditoría y contrato (cierre de SPEC-001)
+- **Prompt / instrucción dada al agente:** cerrar SPEC-001 en una sola PR: bloqueo RN-08 (AC-001-09/10/11), refresh y
+  logout (AC-001-12/13/14), endpoints protegidos (AC-001-16), rate limiting 429, auditoría persistente, métricas y
+  test de contrato OpenAPI.
+- **Antes de programar, el agente detectó y me preguntó (CLAUDE.md §2):**
+  - P-07: ¿un challenge ya emitido sigue sirviendo si la cuenta se bloquea? Decidí que no: el bloqueo corta todo el flujo.
+  - P-08: el rate limit solo cubría `login` y `verifyMfa`, pero `confirmMfaEnrollment` también prueba códigos TOTP.
+    Decidí aplicarlo a los cuatro endpoints y añadir el 429 al contrato (0.2.0).
+  - P-09: ¿el refresh token rotado renueva sus 30 minutos? Decidí que hereda la caducidad de la familia (absoluta).
+  - P-10 y P-11: decisiones por defecto del agente, escritas en la spec y **pendientes de confirmar en esta revisión**.
+- **Resultado:** endpoints `token/refresh` y `logout` (este último con bearer ES256 obligatorio), bloqueo de 15 minutos
+  tras 5 fallos (contraseña y TOTP comparten contador), rate limiting con Bucket4j, tabla `audit_events` (Flyway V2,
+  solo inserción), métricas `auth.login`, `auth.mfa.verify`, `auth.lockouts` y `auth.refresh.reuse`, y un test que valida
+  cada respuesta real contra `api/openapi.yaml`. 193 tests (47 nuevos). Cobertura: dominio 96,6 %, aplicación 99,0 %.
+  Todos los criterios de SPEC-001 (AC-001-01 a 16) tienen test.
+- **Correcciones (qué estaba mal y por qué):**
+  - **El bloqueo optimista (`@Version`) permitía saltarse el lockout.** Con 10 intentos en paralelo, los que perdían la
+    carrera fallaban por conflicto de versión **sin contar como fallo**: un atacante podía probar más de 5 contraseñas.
+    Se cambia a bloqueo pesimista (`SELECT … FOR UPDATE`) al leer el cliente y el refresh token. Lo comprueba un test con
+    10 intentos simultáneos, y la mutación M1 confirma que sin el bloqueo el test falla.
+  - **El orden de la auditoría no era fiable.** Los eventos de una misma petición tienen el mismo instante y el id era un
+    UUID aleatorio, así que "bloqueo" podía aparecer antes que "fallo". El id pasa a ser una secuencia.
+  - **Dos relojes decidían la caducidad del JWT.** Nimbus comprobaba `exp` con el reloj del sistema y 60 s de tolerancia,
+    además de nuestro validador. Se desactiva el de Nimbus: decide solo el `Clock` de la aplicación, sin tolerancia.
+  - **El test de contrato encontró un hueco en el contrato (P-11):** `startMfaEnrollment`, `refreshSession` y `logout`
+    no declaraban 400, pero un cuerpo mal formado lo devuelve. No se cambia el código para encajar: se propone añadir el
+    400 al contrato (0.2.1), porque responder 401 mezclaría errores de formato con credenciales.
+  - El rate limit (20/min) rompía los tests de flujo, que hacen muchas peticiones seguidas. Esos tests suben el límite;
+    el límite real tiene su propio test con el valor por defecto.
+  - H2 espera 1 s por un bloqueo de fila; con Argon2 dentro de la transacción, 10 logins simultáneos lo superaban.
+    En tests y `local` se sube a 10 s.
+- **Mutación manual (12 errores introducidos a propósito, todos detectados):**
+
+  | Error introducido | Detectado por |
+  |---|---|
+  | M1 Leer el cliente sin bloqueo pesimista | Test de 10 intentos en paralelo |
+  | M2 Leer el refresh token sin bloqueo pesimista | Test de dos refresh simultáneos |
+  | M3 La reutilización no revoca la familia | 3 tests |
+  | M4 Caducidad deslizante al rotar (contra P-09) | 2 tests |
+  | M5 Comprobar "caducado" antes que "reutilizado" | Test unitario de SessionService |
+  | M6 No comprobar `amr` (token sin segundo factor) | AC-001-16 |
+  | M7 Logout sin comprobar el propietario del refresh token | 2 tests |
+  | M8 Los fallos de TOTP no cuentan para el bloqueo | Test de bloqueo por códigos |
+  | M9 La verificación MFA ignora el bloqueo (contra P-07) | Test de challenge en curso |
+  | M10 El login ignora el bloqueo | 5 tests |
+  | M11 Rate limit solo por IP, no por endpoint | Test de buckets separados |
+  | M12 `exp` con 60 s de tolerancia | Test de token caducado |
+
+- **Decisiones de diseño a revisar (P-10 y P-11, por defecto del agente):**
+  - Los intentos durante el bloqueo no cuentan ni lo alargan (si no, un atacante mantendría bloqueada una cuenta ajena).
+  - En logout, el refresh token debe ser del mismo cliente que el access token.
+  - El límite de 20/min es por IP **y endpoint**.
+  - 400 en `startMfaEnrollment`, `refreshSession` y `logout` (contrato 0.2.1).
+  - Otras: un refresh token reutilizado revoca la familia aunque además esté caducado (es señal de robo); uno solo
+    caducado no revoca nada (EC-09). El rate limit está en memoria y por instancia (P-02: pasa al gateway en la fase 6),
+    con un máximo de 100.000 IPs controladas. La tabla de auditoría debería tener en producción permisos de solo
+    INSERT/SELECT. En PostgreSQL no hay `lock_timeout` configurado todavía.
+  - Dependencias nuevas: `spring-boot-starter-security-oauth2-resource-server` (validación del bearer; sustituye a
+    `spring-security-oauth2-jose`), `bucket4j_jdk17-core` 8.23.0 (P-02), `spring-boot-starter-actuator` (Micrometer; solo
+    `health` expuesto) y `swagger-request-validator-core` 3.0.0, **solo en tests** (test de contrato).
+- **Revisado y decidido por mí:** _(pendiente)_
+- **Lección:** la concurrencia cambia lo que significa un control. "5 intentos" era cierto en serie y falso en paralelo,
+  y solo un test con hilos reales lo hizo visible. Y un test de contrato automático encontró en minutos un hueco que
+  la revisión manual del contrato no había visto.
+
 <!--
 Plantilla de entrada:
 ### AAAA-MM-DD — SPEC-XXX / tarea

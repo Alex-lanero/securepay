@@ -9,7 +9,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import org.springframework.stereotype.Component;
 
-/** RN-07: access token (JWT, 5 min) + refresh token (opaque, 30 min, new family). */
+/** RN-07: access token (JWT, 5 min) + refresh token (opaque; new family on login, same family on rotation). */
 @Component
 public class SessionIssuer {
 
@@ -31,10 +31,18 @@ public class SessionIssuer {
         this.random = random;
     }
 
+    /** After a complete login: a new refresh token family, valid 30 minutes from now. */
     public SessionTokens open(CustomerId customerId, Instant now) {
-        String accessToken = accessTokens.issue(customerId, now);
         OpaqueToken refresh = OpaqueToken.generate(random);
         refreshTokens.save(RefreshToken.startFamily(customerId, refresh, now));
-        return new SessionTokens(accessToken, AccessTokenIssuer.VALIDITY.toSeconds(), refresh);
+        return new SessionTokens(accessTokens.issue(customerId, now), AccessTokenIssuer.VALIDITY.toSeconds(), refresh);
+    }
+
+    /** RN-09 / P-09: next token of the same family, keeping the family's absolute expiry. */
+    public SessionTokens rotate(RefreshToken previous, Instant now) {
+        OpaqueToken refresh = OpaqueToken.generate(random);
+        refreshTokens.save(previous.rotate(refresh));
+        return new SessionTokens(accessTokens.issue(previous.customerId(), now), AccessTokenIssuer.VALIDITY.toSeconds(),
+                refresh);
     }
 }

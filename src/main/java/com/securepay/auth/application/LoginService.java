@@ -20,9 +20,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * login (AC-001-06, EC-01, EC-07): first factor only. Never returns an access token, only a challenge.
- * Unknown emails are checked against a dummy hash so they cost the same Argon2 time as a wrong password (SPEC-001 §8).
- * Lockout (RN-08) and rate limiting are not part of this step.
+ * login (AC-001-06, AC-001-09..11, EC-01, EC-07, EC-08): first factor only. Never returns an access token.
+ * <p>
+ * Argon2 runs on every path (unknown email against a dummy hash, locked account, wrong or right password), so the
+ * response time does not reveal whether the email exists or the account is locked (AC-001-10, AC-001-11).
+ * Does not roll back on {@link AuthenticationFailedException}: the failure counter must be committed.
  */
 @Service
 public class LoginService {
@@ -35,36 +37,41 @@ public class LoginService {
     private final CustomerRepository customers;
     private final MfaChallengeRepository challenges;
     private final PasswordHasher hasher;
+    private final Lockout lockout;
     private final AuditLog audit;
     private final SecureRandom random;
     private final Clock clock;
     private final String dummyHash;
 
     public LoginService(CustomerRepository customers, MfaChallengeRepository challenges, PasswordHasher hasher,
-                        AuditLog audit, SecureRandom random, Clock clock) {
+                        Lockout lockout, AuditLog audit, SecureRandom random, Clock clock) {
         this.customers = customers;
         this.challenges = challenges;
         this.hasher = hasher;
+        this.lockout = lockout;
         this.audit = audit;
         this.random = random;
         this.clock = clock;
         this.dummyHash = hasher.hash(OpaqueToken.generate(random).value());
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = AuthenticationFailedException.class)
     public ChallengeIssued login(String rawEmail, String rawPassword, RequestContext context) {
         String password = PasswordPolicy.normalize(rawPassword);
-        Optional<Customer> found = findCustomer(rawEmail);
+        Optional<Customer> found = findCustomerForUpdate(rawEmail);
         Instant now = clock.instant();
 
         boolean passwordMatches = hasher.matches(password, found.map(Customer::passwordHash).orElse(dummyHash));
-        if (found.isEmpty() || !passwordMatches) {
-            audit.record(new AuditEvent(Type.LOGIN_PASSWORD_FAILED, Outcome.FAILURE,
-                    found.map(Customer::id).orElse(null), context, now));
+        if (found.isEmpty()) {
+            audit.record(new AuditEvent(Type.LOGIN_PASSWORD_FAILED, Outcome.FAILURE, null, context, now));
             throw new AuthenticationFailedException();
         }
 
-        Customer customer = found.get();
+        Customer customer = lockout.requireNotLocked(found.get(), Type.LOGIN_PASSWORD_FAILED, context, now);
+        if (!passwordMatches) {
+            throw lockout.fail(customer, Type.LOGIN_PASSWORD_FAILED, context, now);
+        }
+
         OpaqueToken token = OpaqueToken.generate(random);
         challenges.save(MfaChallenge.issue(customer.id(), token, now));
         audit.record(new AuditEvent(Type.LOGIN_PASSWORD_OK, Outcome.SUCCESS, customer.id(), context, now));
@@ -74,9 +81,9 @@ public class LoginService {
     }
 
     /** A malformed email cannot belong to anyone: treat it as unknown, not as a different error. */
-    private Optional<Customer> findCustomer(String rawEmail) {
+    private Optional<Customer> findCustomerForUpdate(String rawEmail) {
         try {
-            return customers.findByEmail(Email.of(rawEmail));
+            return customers.findByEmailForUpdate(Email.of(rawEmail));
         } catch (Email.InvalidEmailException e) {
             return Optional.empty();
         }
